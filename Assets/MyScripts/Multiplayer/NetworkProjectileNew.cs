@@ -94,6 +94,7 @@ public class NetworkProjectileNew : NetworkBehaviour
     {
         if (!IsServer) return; // Only server initiates throwing
 
+        hitTargets.Clear(); // pooled instance: forget targets hit on its previous flight
         coll.enabled = true;
         transform.parent = null; // Unstick from the hit object
         // Configure physics on server
