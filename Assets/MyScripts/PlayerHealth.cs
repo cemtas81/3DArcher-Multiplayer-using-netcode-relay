@@ -17,28 +17,40 @@ public class PlayerHealth : NetworkBehaviour, IHealable, IDamagable
     ThirdPersonController thirdPersonController;
     private Rigidbody[] _ragdollRigidbodies;
     private ClientNetworkTransform networkTransform;
-    Vector3 hitDir;
 
 
     public struct HealthUpdate : INetworkSerializable
     {
         public float Health;
         public bool dead;
+        public Vector3 HitPoint; // travels with the state so every peer plays the same death
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
             serializer.SerializeValue(ref Health);
             serializer.SerializeValue(ref dead);
+            serializer.SerializeValue(ref HitPoint);
         }
     }
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-        healthVariable.OnValueChanged += (oldValue, newValue) => OnValueChange(newValue);
-        currentHealth = health;
+        healthVariable.OnValueChanged += OnHealthChanged;
 
+        if (IsServer)
+        {
+            healthVariable.Value = new HealthUpdate { Health = health, dead = false, HitPoint = Vector3.zero };
+        }
+        currentHealth = healthVariable.Value.Health;
     }
+
+    public override void OnNetworkDespawn()
+    {
+        healthVariable.OnValueChanged -= OnHealthChanged;
+        base.OnNetworkDespawn();
+    }
+
     private void Start()
     {
         playerController = GetComponent<TopDownCharacter>();
@@ -49,14 +61,16 @@ public class PlayerHealth : NetworkBehaviour, IHealable, IDamagable
         networkTransform = GetComponent<ClientNetworkTransform>();
         DisableRagdoll();
     }
-    void OnValueChange(HealthUpdate newValue)
-    {
-        Debug.Log($"[{NetworkManager.Singleton.LocalClientId}] Health updated: {newValue.Health}, Dead: {newValue.dead}");
 
-        currentHealth = newValue.Health;
-        if (newValue.dead)
+    // Single death path: every peer reacts to the server-written NetworkVariable exactly once.
+    private void OnHealthChanged(HealthUpdate previous, HealthUpdate current)
+    {
+        Debug.Log($"[{NetworkManager.Singleton.LocalClientId}] Health updated: {current.Health}, Dead: {current.dead}");
+
+        currentHealth = current.Health;
+        if (current.dead && !previous.dead)
         {
-            Death(hitDir);
+            Death(current.HitPoint);
         }
     }
 
@@ -82,43 +96,19 @@ public class PlayerHealth : NetworkBehaviour, IHealable, IDamagable
         }
         networkTransform.enabled = false;
     }
+
+    // Server-authoritative damage: only the server can change health; clients cannot request it.
     public void Damage(float damage, Vector3 hitPoint)
     {
-        DamageServerRpc(damage, hitPoint);
-    }
+        if (!IsServer || healthVariable.Value.dead) return;
 
-    [ServerRpc(RequireOwnership = false)]
-    private void DamageServerRpc(float damage, Vector3 hit)
-    {
-        float newHealth = healthVariable.Value.Health - damage;
+        float newHealth = Mathf.Max(0f, healthVariable.Value.Health - damage);
         healthVariable.Value = new HealthUpdate
         {
-            Health = Mathf.Max(0, newHealth),
-            dead = newHealth <= 0
+            Health = newHealth,
+            dead = newHealth <= 0f,
+            HitPoint = hitPoint
         };
-
-        if (newHealth <= 0)
-        {
-            hitDir = hit;
-            Death(hitDir);
-        }
-
-        // Ensure clients update their UI/logic
-        ApplyDamageClientRpc(newHealth, healthVariable.Value.dead, hit);
-    }
-
-    [ClientRpc]
-    private void ApplyDamageClientRpc(float newHealth, bool isDead, Vector3 hit)
-    {
-        if (!IsOwner) return; // Only update non-host clients
-
-        currentHealth = newHealth;
-
-        if (isDead)
-        {
-            hitDir = hit;
-            Death(hitDir);
-        }
     }
 
     public void Heal(float heal)
