@@ -21,11 +21,11 @@ Unity 6000.3 · C# · Netcode for GameObjects 2.8 · Unity Multiplayer Services 
 | `Assets/MyScripts/` | **My gameplay and networking code** — multiplayer, projectiles, health, character controllers |
 | Other folders under `Assets/` | Third-party packages, art and adapted samples (Kinematic Character Controller, NetcodePlus, Projectile Curve Visualizer, Master Stylized Projectiles, art packs) |
 
-## Known issues / next steps
+## Recent fixes
 
-- `PlayerHealth.DamageServerRpc` accepts calls from any client (`RequireOwnership = false`); damage should only come from the server-side projectile hit.
-- Pooled projectiles keep their `hitTargets` list between uses; it should be cleared when a projectile is spawned again.
-- Death can be triggered from several paths (server, `NetworkVariable` callback, ClientRpc); it should be driven by the `NetworkVariable` alone.
+- **Server-authoritative damage** — `PlayerHealth.Damage` now runs only on the server and writes health to a server-owned `NetworkVariable`; clients can no longer request damage through an unowned ServerRpc.
+- **Pooled projectiles** — `hitTargets` is cleared on every throw, so a recycled arrow can hit the same player again.
+- **Single death path** — death is driven only by the `NetworkVariable` change callback (the hit point travels with the health state), so it runs exactly once per peer.
 
 ## Running
 
