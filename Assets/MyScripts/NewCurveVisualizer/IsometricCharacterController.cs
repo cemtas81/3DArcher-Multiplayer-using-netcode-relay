@@ -34,6 +34,12 @@ public class IsometricCharacterController : NetworkBehaviour
     private bool wasAiming;
     public LayerMask _groundLayers;
 
+    [Header("Spectator (after death)")]
+    [SerializeField] private float spectatorSpeed = 14f;
+    [SerializeField] private float spectatorFastMultiplier = 2f;
+    [SerializeField] private float spectatorHeightSmoothing = 4f;
+    private Transform spectatorPivot;
+
     private void Awake()
     {
         myInput = new MyInput();
@@ -73,6 +79,12 @@ public class IsometricCharacterController : NetworkBehaviour
     {
         if (!IsOwner) return;
 
+        if (spectatorPivot != null)
+        {
+            MoveSpectator();
+            return;
+        }
+
         CalculateRotation();
         MoveCharacter();
 
@@ -89,6 +101,51 @@ public class IsometricCharacterController : NetworkBehaviour
         if (!IsOwner) return;
         CameraControlLogic();
         CameraZoomingLogic();
+    }
+
+    /// <summary>
+    /// Called on the owner when their character dies: the follow camera leaves the body and
+    /// follows a free point instead, flown with the walk keys. Turn and zoom keep working as before.
+    /// </summary>
+    public void BeginSpectating()
+    {
+        if (spectatorPivot != null) return;
+
+        spectatorPivot = new GameObject("SpectatorPivot").transform;
+        spectatorPivot.position = transform.position;
+        if (vCam != null)
+        {
+            vCam.Follow = spectatorPivot;
+            vCam.LookAt = spectatorPivot;
+        }
+    }
+
+    private void MoveSpectator()
+    {
+        _gamepad = Gamepad.current;
+
+        Vector3 forward = mainCamera.transform.forward;
+        Vector3 right = mainCamera.transform.right;
+        forward.y = 0f;
+        right.y = 0f;
+        Vector3 move = forward.normalized * Input.GetAxisRaw("Vertical") + right.normalized * Input.GetAxisRaw("Horizontal");
+        float speed = spectatorSpeed * (Input.GetKey(KeyCode.LeftShift) ? spectatorFastMultiplier : 1f);
+
+        Vector3 position = spectatorPivot.position + Vector3.ClampMagnitude(move, 1f) * speed * Time.deltaTime;
+
+        // Ride over the terrain so the view keeps its distance on hills and platforms.
+        // Characters are left out, or the view would hop up whenever it passed over one.
+        int groundMask = ~ignoredLayers & ~(1 << gameObject.layer);
+        if (Physics.Raycast(position + Vector3.up * 30f, Vector3.down, out RaycastHit ground, 200f, groundMask, QueryTriggerInteraction.Ignore))
+            position.y = Mathf.Lerp(position.y, ground.point.y, 1f - Mathf.Exp(-spectatorHeightSmoothing * Time.deltaTime));
+
+        spectatorPivot.position = position;
+    }
+
+    public override void OnDestroy()
+    {
+        if (spectatorPivot != null) Destroy(spectatorPivot.gameObject);
+        base.OnDestroy();
     }
 
     private void CalculateRotation()

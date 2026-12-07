@@ -7,6 +7,7 @@ public class TrajectoryPredictor : MonoBehaviour
     [SerializeField] private float timeStep = 0.1f;
     [SerializeField] private float maxTime = 5f;
     [SerializeField] private LayerMask layerMask=0; // Layers to consider for collision
+    private Vector3[] pointBuffer = new Vector3[64];
     /// <summary>
     /// Predicts and draws the trajectory path using physics calculations
     /// </summary>
@@ -18,75 +19,50 @@ public class TrajectoryPredictor : MonoBehaviour
     /// <param name="gravityMultiplier">Multiplier for gravity to adjust curve</param>
     public void PredictTrajectory(Vector3 startPosition, Vector3 velocity, LineRenderer lineRenderer, int points, float timeStep, float gravityMultiplier = 1f)
     {
-        Vector3[] trajectoryPoints = new Vector3[points];
-        Vector3 currentPosition = startPosition;
-        Vector3 currentVelocity = velocity;
-        
+        if (points < 2) points = 2;
+        if (pointBuffer.Length < points) pointBuffer = new Vector3[points];
+
         // Apply gravity multiplier to create custom curvature
         Vector3 customGravity = Physics.gravity * gravityMultiplier;
-        
+        int count = 0;
+
         for (int i = 0; i < points; i++)
         {
-            trajectoryPoints[i] = currentPosition;
-            
-            // Calculate next position using physics equations
             float time = i * timeStep;
-            
-            // Check if we've exceeded max time
-            if (time > maxTime)
-            {
-                // Resize array to current point
-                Vector3[] trimmedPoints = new Vector3[i];
-                System.Array.Copy(trajectoryPoints, trimmedPoints, i);
-                trajectoryPoints = trimmedPoints;
-                break;
-            }
-            
-            // Physics calculation with custom gravity: position = initial_position + velocity * time + 0.5 * gravity * time^2
-            Vector3 displacement = velocity * time + 0.5f * customGravity * time * time;
-            Vector3 nextPosition = startPosition + displacement;
-            
-            // Check for ground collision (simple ground check at y = 0)
-            if (nextPosition.y <= 0 && i > 0)
-            {
-                // Calculate exact intersection point with ground using custom gravity
-                float groundIntersectionTime = CalculateGroundIntersectionTime(startPosition, velocity, customGravity);
-                if (groundIntersectionTime > 0)
-                {
-                    Vector3 groundPoint = startPosition + velocity * groundIntersectionTime + 0.5f * customGravity * groundIntersectionTime * groundIntersectionTime;
-                    groundPoint.y = 0; // Ensure it's exactly on the ground
-                    trajectoryPoints[i] = groundPoint;
-                }
-                
-                // Resize array to include ground point
-                Vector3[] trimmedPoints = new Vector3[i + 1];
-                System.Array.Copy(trajectoryPoints, trimmedPoints, i + 1);
-                trajectoryPoints = trimmedPoints;
-                break;
-            }
-            
-            // Check for obstacle collision
+            if (time > maxTime) break;
+
+            // position = initial_position + velocity * time + 0.5 * gravity * time^2
+            Vector3 position = startPosition + velocity * time + 0.5f * customGravity * time * time;
+
             if (i > 0)
             {
-                Vector3 previousPosition = trajectoryPoints[i - 1];
-                if (CheckTrajectoryCollision(previousPosition, nextPosition, out Vector3 hitPoint))
+                // Ground (y = 0): end the line exactly on it
+                if (position.y <= 0)
                 {
-                    trajectoryPoints[i] = hitPoint;
-                    
-                    // Resize array to include collision point
-                    Vector3[] trimmedPoints = new Vector3[i + 1];
-                    System.Array.Copy(trajectoryPoints, trimmedPoints, i + 1);
-                    trajectoryPoints = trimmedPoints;
+                    float groundTime = CalculateGroundIntersectionTime(startPosition, velocity, customGravity);
+                    if (groundTime > 0)
+                    {
+                        position = startPosition + velocity * groundTime + 0.5f * customGravity * groundTime * groundTime;
+                        position.y = 0;
+                    }
+                    pointBuffer[count++] = position;
+                    break;
+                }
+
+                // Obstacle: end the line at the hit point
+                if (CheckTrajectoryCollision(pointBuffer[count - 1], position, out Vector3 hitPoint))
+                {
+                    pointBuffer[count++] = hitPoint;
                     break;
                 }
             }
-            
-            currentPosition = nextPosition;
+
+            pointBuffer[count++] = position;
         }
-        
-        // Apply points to LineRenderer
-        lineRenderer.positionCount = trajectoryPoints.Length;
-        lineRenderer.SetPositions(trajectoryPoints);
+
+        // The buffer is reused every frame; only the first 'count' points are shown.
+        lineRenderer.positionCount = count;
+        lineRenderer.SetPositions(pointBuffer);
     }
     
     /// <summary>

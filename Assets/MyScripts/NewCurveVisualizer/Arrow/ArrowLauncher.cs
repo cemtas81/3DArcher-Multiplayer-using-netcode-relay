@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -8,12 +9,18 @@ public class ArrowLauncher : NetworkBehaviour
     [SerializeField] private Transform arrowSpawnPoint;
     [SerializeField] private float maxPower = 25f;
     [SerializeField] private float powerMultiplier = 2f;
-    [SerializeField] private float straightArrowSpeedMultiplier = 2f; // Düz atýþta hýz çarpaný
+    [SerializeField] private float straightArrowSpeedMultiplier = 2f; // DÃ¼z atÄ±ÅŸta hÄ±z Ã§arpanÄ±
 
     [Header("Visual")]
     [SerializeField] private LineRenderer trajectoryLine;
     [SerializeField] private int trajectoryPoints = 50;
     [SerializeField] private float trajectoryTimeStep = 0.1f;
+    [SerializeField, Tooltip("Time between points of the aim line. Smaller is smoother.")]
+    private float previewTimeStep = 0.03f;
+
+    [Header("Network")]
+    [SerializeField, Tooltip("Most seconds of a shooter's network delay the server makes up for.")]
+    private float maxLagCompensation = 0.3f;
 
     [Header("Crosshair Settings")]
     [SerializeField] private GameObject crosshairPrefab;
@@ -36,15 +43,15 @@ public class ArrowLauncher : NetworkBehaviour
     [SerializeField] private float completelyFlatThreshold = 0.95f;
 
     [Header("Input Thresholds")]
-    [SerializeField] private float minDragDistance = 12f; // Atýþ baþlamasý için minimum sürükleme (px)
+    [SerializeField] private float minDragDistance = 12f; // AtÄ±ÅŸ baÅŸlamasÄ± iÃ§in minimum sÃ¼rÃ¼kleme (px)
 
     [Header("Accuracy / Hand Tremor (meters)")]
-    [SerializeField] private float maxDeviationRadius = 0.5f; // Maks sapma yarýçapý metre cinsinden
+    [SerializeField] private float maxDeviationRadius = 0.5f; // Maks sapma yarÄ±Ã§apÄ± metre cinsinden
     [SerializeField, Range(0f, 1f)] private float playerExperience = 0f; // 0 = acemi (maks sapma), 1 = usta (0 sapma)
 
     [Header("Deviation Wave Settings")]
-    [SerializeField, Tooltip("Perlin noise ile dalga hýzýný kontrol eder (Hz)")] private float deviationFrequency = 1.4f;
-    [SerializeField, Tooltip("Ofsetin kareler arasýnda ne kadar hýzlý yumuþatýlacaðýný kontrol eder; 0 = kapalý")] private float deviationSmoothing = 8f;
+    [SerializeField, Tooltip("Perlin noise ile dalga hÄ±zÄ±nÄ± kontrol eder (Hz)")] private float deviationFrequency = 1.4f;
+    [SerializeField, Tooltip("Ofsetin kareler arasÄ±nda ne kadar hÄ±zlÄ± yumuÅŸatÄ±lacaÄŸÄ±nÄ± kontrol eder; 0 = kapalÄ±")] private float deviationSmoothing = 8f;
 
     // Input / durum
     private Vector3 startMousePosition;
@@ -54,7 +61,7 @@ public class ArrowLauncher : NetworkBehaviour
     [SerializeField] private Camera mainCamera; // inspector'dan atanabilir
     [SerializeField] private TrajectoryPredictor trajectoryPredictor; // inspector'dan atanabilir
 
-    // Hesaplanan ara deðerler (cache)
+    // Hesaplanan ara deÄŸerler (cache)
     private bool shotStateValid;
     private Vector3 lastLaunchVelocity;
     private Vector3 lastAdjustedVelocity;
@@ -62,13 +69,29 @@ public class ArrowLauncher : NetworkBehaviour
     private float lastEffectiveGravity;
     private bool lastIsStraightShot;
 
-    // Mevcut sapma ofseti (görsel + spawn için kullanýlýr). Y ekseni 0 tutulur.
+    // Mevcut sapma ofseti (gÃ¶rsel + spawn iÃ§in kullanÄ±lÄ±r). Y ekseni 0 tutulur.
     private Vector3 currentDeviationOffset = Vector3.zero;
 
-    // Perlin noise tohumlarý ve hedefleme baþlangýç zamaný
+    // Perlin noise tohumlarÄ± ve hedefleme baÅŸlangÄ±Ã§ zamanÄ±
     private float deviationNoiseSeedX;
     private float deviationNoiseSeedY;
     private float aimStartTime;
+
+    // Arrows are local objects on every peer; only the shot and its outcome are sent.
+    private const float k_MaxOriginError = 3f;
+    private const float k_RemoteAimSharpness = 20f;
+    private ushort nextShotId;
+    private readonly Dictionary<ushort, ArrowProjectile> liveArrows = new Dictionary<ushort, ArrowProjectile>();
+    private IKControl ikControl;
+    private bool dead;
+
+    // The owner's aim, so other peers can pose the bow arm the same way.
+    private readonly NetworkVariable<bool> netAiming = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<Vector3> netAimPoint = new NetworkVariable<Vector3>(
+        default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    private float FlightHorizon => Mathf.Max(1, trajectoryPoints - 1) * trajectoryTimeStep;
 
 
     private void Start()
@@ -77,7 +100,10 @@ public class ArrowLauncher : NetworkBehaviour
         if (trajectoryPredictor == null) trajectoryPredictor = FindFirstObjectByType<TrajectoryPredictor>();
 
         if (trajectoryLine == null) SetupTrajectoryLine();
+        trajectoryLine.numCornerVertices = 4;
+        trajectoryLine.numCapVertices = 4;
         if (arrowSpawnPoint == null) arrowSpawnPoint = transform;
+        ikControl = GetComponent<IKControl>();
         CreateCrosshair();
     }
 
@@ -117,12 +143,45 @@ public class ArrowLauncher : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsOwner) return;
+        if (!IsSpawned) return;
+        if (!IsOwner)
+        {
+            ApplyRemoteAim();
+            return;
+        }
+
+        if (dead) return;
+
         HandleInput();
         if (isAiming)
         {
             UpdateAiming();
         }
+        PublishAim();
+    }
+
+    /// <summary>Called on the owner when their character dies: drops any drawn shot and stops reading input.</summary>
+    public void StopForDeath()
+    {
+        dead = true;
+        CleanupAfterShot();
+        if (ikControl != null) ikControl.iKactive = false;
+        PublishAim();
+    }
+
+    private void PublishAim()
+    {
+        if (netAiming.Value != isAiming) netAiming.Value = isAiming;
+        if (isAiming && aim != null && (netAimPoint.Value - aim.position).sqrMagnitude > 0.01f)
+            netAimPoint.Value = aim.position;
+    }
+
+    private void ApplyRemoteAim()
+    {
+        bool aiming = netAiming.Value;
+        if (ikControl != null) ikControl.iKactive = aiming;
+        if (aiming && aim != null)
+            aim.position = Vector3.Lerp(aim.position, netAimPoint.Value, 1f - Mathf.Exp(-k_RemoteAimSharpness * Time.deltaTime));
     }
 
     private void HandleInput()
@@ -142,10 +201,10 @@ public class ArrowLauncher : NetworkBehaviour
         startMousePosition = Input.mousePosition;
         isAiming = true;
         shotStateValid = false;
-        dragPassedThreshold = false; // Eþik henüz aþýlmadý
+        dragPassedThreshold = false; // EÅŸik henÃ¼z aÅŸÄ±lmadÄ±
         currentDeviationOffset = Vector3.zero;
 
-        // Her niþan alma baþlangýcýnda farklý ama yumuþak bir Perlin hareketi baþlat
+        // Her niÅŸan alma baÅŸlangÄ±cÄ±nda farklÄ± ama yumuÅŸak bir Perlin hareketi baÅŸlat
         deviationNoiseSeedX = Random.Range(0f, 1000f);
         deviationNoiseSeedY = Random.Range(1000f, 2000f);
         aimStartTime = Time.time;
@@ -153,11 +212,11 @@ public class ArrowLauncher : NetworkBehaviour
 
     private void UpdateAiming()
     {
-        // Eþik aþýlmadýysa kontrol et
+        // EÅŸik aÅŸÄ±lmadÄ±ysa kontrol et
         if (!dragPassedThreshold)
         {
             if (CurrentDragDistance() < minDragDistance)
-                return; // Henüz hedefleme baþlamasýn
+                return; // HenÃ¼z hedefleme baÅŸlamasÄ±n
 
             dragPassedThreshold = true;
             if (trajectoryLine != null) trajectoryLine.enabled = true;
@@ -171,23 +230,23 @@ public class ArrowLauncher : NetworkBehaviour
 
     private void FireArrow()
     {
-        // Minimum sürükleme saðlanmadýysa atýþý iptal et
+        // Minimum sÃ¼rÃ¼kleme saÄŸlanmadÄ±ysa atÄ±ÅŸÄ± iptal et
         if (!dragPassedThreshold)
         {
             CleanupAfterShot();
             return;
         }
         if (!shotStateValid)
-            ComputeShotState(); // Çok hýzlý týklayýp býraktýysa emin ol
+            ComputeShotState(); // Ã‡ok hÄ±zlÄ± tÄ±klayÄ±p bÄ±raktÄ±ysa emin ol
 
-        // Geçersiz/çok küçük hýzlar için koruma
+        // GeÃ§ersiz/Ã§ok kÃ¼Ã§Ã¼k hÄ±zlar iÃ§in koruma
         if (lastAdjustedVelocity.sqrMagnitude < 1e-4f)
         {
             CleanupAfterShot();
             return;
         }
 
-        PredictTrajectoryIfAvailable(); // Son bir kez (görsel tutarlýlýk)
+        PredictTrajectoryIfAvailable(); // Son bir kez (gÃ¶rsel tutarlÄ±lÄ±k)
 
         if (arrowPrefab == null) // Emniyet
         {
@@ -195,55 +254,88 @@ public class ArrowLauncher : NetworkBehaviour
             return;
         }
 
-        // Gerekli verileri sunucuya gönder
-        Vector3 spawnRot = lastAdjustedVelocity.normalized;
-        Vector3 spawnPos = arrowSpawnPoint.position + currentDeviationOffset; // sapmalý spawn pozisyonu
+        // The arrow leaves along the line the player was shown.
+        var shot = new ArrowShot
+        {
+            Id = ++nextShotId,
+            Origin = arrowSpawnPoint.position,
+            Velocity = DeviatedVelocity(),
+            GravityMul = lastEffectiveGravity,
+            Straight = lastIsStraightShot,
+            FireTime = ArrowClock.Now(NetworkManager)
+        };
 
-        // Ýstemcide hesaplanan deterministik parametreleri sunucuya gönder
-        SpawnArrowServerRpc(
-            spawnPos,
-            spawnRot,
-            lastAdjustedVelocity,            // initialVelocity (y deðiþimi korunur)
-            trajectoryPoints,                // pointsCount
-            trajectoryTimeStep,              // timeStep
-            lastEffectiveGravity,            // gravityMul
-            lastIsStraightShot               // düz atýþ mý
-        );
+        if (IsServer)
+        {
+            ServerLaunch(shot);
+        }
+        else
+        {
+            // Show our own arrow now; the server starts its copy when the message arrives.
+            SpawnArrow(shot, false, 0f);
+            FireArrowRpc(shot);
+        }
 
-        // Client tarafýndaki niþan/çizgi temizlikleri burada yapýlmalý
         CleanupAfterShot();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void SpawnArrowServerRpc(
-        Vector3 pos,
-        Vector3 rot,
-        Vector3 initialVelocity,
-        int pointsCount,
-        float timeStep,
-        float gravityMul,
-        bool isStraightShot)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void FireArrowRpc(ArrowShot shot)
     {
-        // Get a pooled arrow instance from the pool
-        NetworkObject arrowNetworkObject =
-            NetworkProjectilePool.Singleton.GetNetworkObject(arrowPrefab, pos, Quaternion.LookRotation(rot));
+        ServerLaunch(shot);
+    }
 
-        // Spawn the pooled arrow on the network
-        arrowNetworkObject.Spawn(true);
-        ArrowFollowTrajectory arrowController =
-           arrowNetworkObject.GetComponent<ArrowFollowTrajectory>();
+    private void ServerLaunch(ArrowShot shot)
+    {
+        if (TryGetComponent(out PlayerHealth shooterHealth) && shooterHealth.IsDead) return; // the dead do not shoot
 
-        if (isStraightShot)
-            arrowController.arrowSpeed *= straightArrowSpeedMultiplier;
+        double now = ArrowClock.Now(NetworkManager);
+        shot.FireTime = System.Math.Clamp(shot.FireTime, now - maxLagCompensation, now);
+        shot.Velocity = Vector3.ClampMagnitude(shot.Velocity, maxPower * Mathf.Max(1f, straightArrowSpeedMultiplier) + maxDeviationRadius);
+        shot.GravityMul = Mathf.Clamp(shot.GravityMul, 0f, Mathf.Max(gravityMultiplier, minGravityMultiplier));
+        if ((shot.Origin - arrowSpawnPoint.position).sqrMagnitude > k_MaxOriginError * k_MaxOriginError)
+            shot.Origin = arrowSpawnPoint.position;
 
-        // Deterministik parametrelerle sunucuda baþlat; istemcilere ClientRpc ile yayýnlanýr
-        arrowController.StartFollowingTrajectoryParams(
-            pos,
-            initialVelocity,
-            pointsCount,
-            timeStep,
-            gravityMul
-        );
+        // The server's copy starts as far along as the shooter's own arrow already is.
+        SpawnArrow(shot, true, (float)(now - shot.FireTime));
+        ArrowFiredRpc(shot);
+    }
+
+    [Rpc(SendTo.NotServer)]
+    private void ArrowFiredRpc(ArrowShot shot)
+    {
+        if (IsOwner) return; // already flying since release
+
+        float lag = Mathf.Clamp((float)(ArrowClock.Now(NetworkManager) - shot.FireTime), 0f, maxLagCompensation);
+        SpawnArrow(shot, false, lag);
+    }
+
+    private void SpawnArrow(in ArrowShot shot, bool authoritative, float lag)
+    {
+        var arrow = ArrowProjectile.Get(arrowPrefab);
+        if (arrow == null) return;
+
+        liveArrows[shot.Id] = arrow;
+        arrow.Launch(this, shot, FlightHorizon, shot.Straight ? straightArrowSpeedMultiplier : 1f, authoritative, lag);
+    }
+
+    /// <summary>Called by the server's copy of an arrow when it has ended.</summary>
+    public void ServerReportHit(ushort shotId, in ArrowHit hit)
+    {
+        if (IsSpawned) ArrowHitRpc(shotId, hit);
+    }
+
+    [Rpc(SendTo.NotServer)]
+    private void ArrowHitRpc(ushort shotId, ArrowHit hit)
+    {
+        if (liveArrows.TryGetValue(shotId, out var arrow) && arrow != null)
+            arrow.ApplyServerHit(hit);
+    }
+
+    public void Forget(ushort shotId, ArrowProjectile arrow)
+    {
+        if (liveArrows.TryGetValue(shotId, out var live) && live == arrow)
+            liveArrows.Remove(shotId);
     }
 
     private void CleanupAfterShot()
@@ -256,7 +348,7 @@ public class ArrowLauncher : NetworkBehaviour
         if (crosshairInstance != null) crosshairInstance.SetActive(false);
     }
 
-    // --- Hesaplama Akýþý ---
+    // --- Hesaplama AkÄ±ÅŸÄ± ---
     private void ComputeShotState()
     {
         lastLaunchVelocity = CalculateLaunchVelocity();
@@ -274,7 +366,7 @@ public class ArrowLauncher : NetworkBehaviour
             lastIsStraightShot = true;
         }
 
-        // Her frame sapma offsetini hesapla (Y ekseni 0 kalýr). Tecrübe arttýkça sapma azalýr.
+        // Her frame sapma offsetini hesapla (Y ekseni 0 kalÄ±r). TecrÃ¼be arttÄ±kÃ§a sapma azalÄ±r.
         currentDeviationOffset = CalculateDeviationOffset(lastAdjustedVelocity);
 
         shotStateValid = true;
@@ -284,27 +376,31 @@ public class ArrowLauncher : NetworkBehaviour
     {
         if (trajectoryPredictor == null || trajectoryLine == null) return;
 
-        // Sapmayý velocity'ye uygula, pozisyon sabit kalsýn
-        Vector3 deviatedVelocity = lastAdjustedVelocity;
-        if (currentDeviationOffset.sqrMagnitude > 0.0001f)
-        {
-            // Sadece XZ düzleminde velocity'ye ekle
-            Vector3 deviationDir = currentDeviationOffset;
-            deviationDir.y = 0f;
-            deviatedVelocity += deviationDir;
-        }
-
+        float step = Mathf.Max(0.005f, previewTimeStep);
         trajectoryPredictor.PredictTrajectory(
-            arrowSpawnPoint.position, // sabit çýkýþ noktasý
-            deviatedVelocity,
+            arrowSpawnPoint.position, // sabit Ã§Ä±kÄ±ÅŸ noktasÄ±
+            DeviatedVelocity(),
             trajectoryLine,
-            trajectoryPoints,
-            trajectoryTimeStep,
+            Mathf.CeilToInt(FlightHorizon / step) + 1,
+            step,
             lastEffectiveGravity
         );
     }
 
-    // --- Yardýmcý Metotlar ---
+    // SapmayÄ± velocity'ye uygula, pozisyon sabit kalsÄ±n (sadece XZ dÃ¼zleminde)
+    private Vector3 DeviatedVelocity()
+    {
+        Vector3 deviatedVelocity = lastAdjustedVelocity;
+        if (currentDeviationOffset.sqrMagnitude > 0.0001f)
+        {
+            Vector3 deviationDir = currentDeviationOffset;
+            deviationDir.y = 0f;
+            deviatedVelocity += deviationDir;
+        }
+        return deviatedVelocity;
+    }
+
+    // --- YardÄ±mcÄ± Metotlar ---
     private Vector3 CalculateLaunchVelocity()
     {
         Vector3 currentMouse = Input.mousePosition;
@@ -313,7 +409,7 @@ public class ArrowLauncher : NetworkBehaviour
         if (useIsometricMode)
             return CalculateIsometricLaunchVelocity(mouseDelta);
 
-        // Isometric kapalý: Kamera derinliðine göre basit projeksiyon
+        // Isometric kapalÄ±: Kamera derinliÄŸine gÃ¶re basit projeksiyon
         float depth = mainCamera.WorldToScreenPoint(arrowSpawnPoint.position).z;
         Vector3 startWorld = mainCamera.ScreenToWorldPoint(new Vector3(startMousePosition.x, startMousePosition.y, depth));
         Vector3 currentWorld = mainCamera.ScreenToWorldPoint(new Vector3(currentMouse.x, currentMouse.y, depth));
@@ -325,7 +421,7 @@ public class ArrowLauncher : NetworkBehaviour
 
     private Vector3 CalculateIsometricLaunchVelocity(Vector3 mouseDelta)
     {
-        Vector3 fwd = mainCamera.transform.forward; // Y bileþeni sýfýrlanarak yataya projekte edilir
+        Vector3 fwd = mainCamera.transform.forward; // Y bileÅŸeni sÄ±fÄ±rlanarak yataya projekte edilir
         Vector3 right = mainCamera.transform.right;
 
         fwd.y = 0f;
@@ -396,24 +492,24 @@ public class ArrowLauncher : NetworkBehaviour
         aim.position = peak;
     }
 
-    // Yeni: Perlin-based dalga (wave) sapma; Y=0 korunur. launchVelocity yönüne göre XZ düzleminde dalga üretir.
+    // Yeni: Perlin-based dalga (wave) sapma; Y=0 korunur. launchVelocity yÃ¶nÃ¼ne gÃ¶re XZ dÃ¼zleminde dalga Ã¼retir.
     private Vector3 CalculateDeviationOffset(Vector3 launchVelocity)
     {
-        // Tecrübeye göre yarýçap küçülür (1 => 0 sapma)
+        // TecrÃ¼beye gÃ¶re yarÄ±Ã§ap kÃ¼Ã§Ã¼lÃ¼r (1 => 0 sapma)
         float radius = Mathf.Lerp(maxDeviationRadius, 0f, Mathf.Clamp01(playerExperience));
         if (radius <= 0f)
             return Vector3.zero;
 
-        // Zamaný aim baþlangýcýndan alýyoruz ki niþan alma baþladýðýnda ani sýçrama olmasýn
+        // ZamanÄ± aim baÅŸlangÄ±cÄ±ndan alÄ±yoruz ki niÅŸan alma baÅŸladÄ±ÄŸÄ±nda ani sÄ±Ã§rama olmasÄ±n
         float t = (Time.time - aimStartTime) * deviationFrequency;
 
-        // Ýki farklý Perlin kanalý: biri lateral (right), biri ileri (forward) için
+        // Ä°ki farklÄ± Perlin kanalÄ±: biri lateral (right), biri ileri (forward) iÃ§in
         float sampleX = (Mathf.PerlinNoise(deviationNoiseSeedX, t) - 0.5f) * 2f;      // [-1,1]
-        float sampleY = (Mathf.PerlinNoise(deviationNoiseSeedY, t * 1.17f) - 0.5f) * 2f; // farklý ölçek => daha organik hareket
+        float sampleY = (Mathf.PerlinNoise(deviationNoiseSeedY, t * 1.17f) - 0.5f) * 2f; // farklÄ± Ã¶lÃ§ek => daha organik hareket
 
         Vector2 sample = new Vector2(sampleX, sampleY) * radius; // metre cinsinden hedef ofset
 
-        // Launch yönünün XZ projeksiyonunu al; eðer çok küçükse world forward kullan
+        // Launch yÃ¶nÃ¼nÃ¼n XZ projeksiyonunu al; eÄŸer Ã§ok kÃ¼Ã§Ã¼kse world forward kullan
         Vector3 forwardXZ = new Vector3(launchVelocity.x, 0f, launchVelocity.z);
         if (forwardXZ.sqrMagnitude < 1e-6f)
             forwardXZ = new Vector3(transform.forward.x, 0f, transform.forward.z);
@@ -425,10 +521,10 @@ public class ArrowLauncher : NetworkBehaviour
         Vector3 targetOffset = rightXZ * sample.x + forwardXZ * sample.y;
         targetOffset.y = 0f;
 
-        // Ýsteðe baðlý yumuþatma — daha doðal, dalgalý hareket için
+        // Ä°steÄŸe baÄŸlÄ± yumuÅŸatma â€” daha doÄŸal, dalgalÄ± hareket iÃ§in
         if (deviationSmoothing > 0f)
         {
-            // basit LERP ile smoothing (daha yüksek deðer = daha hýzlý takip)
+            // basit LERP ile smoothing (daha yÃ¼ksek deÄŸer = daha hÄ±zlÄ± takip)
             currentDeviationOffset = Vector3.Lerp(currentDeviationOffset, targetOffset, Mathf.Clamp01(Time.deltaTime * deviationSmoothing));
         }
         else
@@ -441,16 +537,16 @@ public class ArrowLauncher : NetworkBehaviour
 
     public Vector3 GetLaunchDirection()
     {
-        // Aiming sýrasýnda güncel fýrlatma yönü; yoksa Vector3.zero döner
+        // Aiming sÄ±rasÄ±nda gÃ¼ncel fÄ±rlatma yÃ¶nÃ¼; yoksa Vector3.zero dÃ¶ner
         return lastLaunchVelocity;
     }
-    // LineRenderer'a eriþim saðlayan metod
+    // LineRenderer'a eriÅŸim saÄŸlayan metod
     public LineRenderer GetTrajectoryLine()
     {
         return trajectoryLine;
     }
 
-    // Trajectory'nin en yüksek (pik) noktasýný hesaplayan metod
+    // Trajectory'nin en yÃ¼ksek (pik) noktasÄ±nÄ± hesaplayan metod
     public Vector3 GetTrajectoryPeakPoint()
     {
         if (trajectoryLine == null || trajectoryLine.positionCount <= 0)
@@ -459,7 +555,7 @@ public class ArrowLauncher : NetworkBehaviour
         Vector3 highestPoint = trajectoryLine.GetPosition(0);
         float maxHeight = highestPoint.y;
 
-        // Tüm noktalarý kontrol ederek en yüksek y deðerine sahip olaný bul
+        // TÃ¼m noktalarÄ± kontrol ederek en yÃ¼ksek y deÄŸerine sahip olanÄ± bul
         for (int i = 1; i < trajectoryLine.positionCount; i++)
         {
             Vector3 point = trajectoryLine.GetPosition(i);

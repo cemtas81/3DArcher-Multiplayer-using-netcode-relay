@@ -23,8 +23,10 @@ public static class Authentication
         if (!AuthenticationService.Instance.IsSignedIn)
         {
             await AuthenticationService.Instance.SignInAnonymouslyAsync();
-            PlayerId = AuthenticationService.Instance.PlayerId;
         }
+
+        // Also covers the case where something else already signed in; lobby calls need the id either way.
+        PlayerId = AuthenticationService.Instance.PlayerId;
     }
 
 
@@ -33,7 +35,27 @@ public static class Authentication
         lock (counterLock)
         {
             profileCounter++;
-            return "Player_" + profileCounter.ToString();
+            return "Player_" + profileCounter.ToString() + VirtualPlayerSuffix();
         }
+    }
+
+    // Multiplayer Play Mode virtual players are separate processes that share the main Editor's
+    // saved sign-in token, so the same profile name signs all of them in as one player.
+    // Each virtual player runs from Library/VP/<id>, which gives it a stable name of its own.
+    private static string VirtualPlayerSuffix()
+    {
+#if UNITY_EDITOR
+        const string marker = "/Library/VP/";
+        string path = UnityEngine.Application.dataPath.Replace('\\', '/');
+        int start = path.IndexOf(marker);
+        if (start >= 0)
+        {
+            start += marker.Length;
+            int end = path.IndexOf('/', start);
+            string id = end > start ? path.Substring(start, end - start) : path.Substring(start);
+            return "_" + id;
+        }
+#endif
+        return string.Empty;
     }
 }

@@ -12,27 +12,6 @@ public class ClientMove : NetworkBehaviour
     [SerializeField] private IsometricCharacterController topDownMover;
     [SerializeField] private PlayerHealth health;
 
-    // Network variables for input
-    private NetworkVariable<Vector2> networkMoveInput = new NetworkVariable<Vector2>(
-        default,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Owner);
-
-    private NetworkVariable<Vector2> networkLookInput = new NetworkVariable<Vector2>(
-        default,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Owner);
-
-    private NetworkVariable<bool> networkJumpInput = new NetworkVariable<bool>(
-        default,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Owner);
-
-    private NetworkVariable<bool> networkSprintInput = new NetworkVariable<bool>(
-        default,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Owner);
-
     private void Awake()
     {
         playerInput.enabled = false;
@@ -60,7 +39,7 @@ public class ClientMove : NetworkBehaviour
             assetsInputs.enabled = true;
             health.enabled = true;
 
-            // Hem server/host hem de client için enable et
+            // Hem server/host hem de client iÃ§in enable et
             characterController.enabled = true;
             if (topDownMover != null)
             {
@@ -76,28 +55,5 @@ public class ClientMove : NetworkBehaviour
             // Disable input processing for non-owned characters
             assetsInputs.enabled = false;
         }
-    }
-
-    private void Update()
-    {
-        if (!IsOwner) return;
-
-        // Update network variables with current input
-        networkMoveInput.Value = assetsInputs.move;
-        networkLookInput.Value = assetsInputs.look;
-        networkJumpInput.Value = assetsInputs.jump;
-        networkSprintInput.Value = assetsInputs.sprint;
-    }
-
-    private void FixedUpdate()
-    {
-        // Only server processes movement
-        if (!IsServer) return;
-
-        // Apply the networked input to the movement system
-        assetsInputs.move = networkMoveInput.Value;
-        assetsInputs.look = networkLookInput.Value;
-        assetsInputs.jump = networkJumpInput.Value;
-        assetsInputs.sprint = networkSprintInput.Value;
     }
 }

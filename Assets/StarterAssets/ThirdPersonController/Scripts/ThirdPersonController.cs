@@ -372,6 +372,13 @@ namespace StarterAssets
                 GroundedRadius);
         }
 
+        // Animation events also fire on remote players, where this component is disabled and Start never ran.
+        private Vector3 AudioPoint()
+        {
+            if (_controller == null) _controller = GetComponent<CharacterController>();
+            return transform.TransformPoint(_controller.center);
+        }
+
         private void OnFootstep(AnimationEvent animationEvent)
         {
             if (animationEvent.animatorClipInfo.weight > 0.5f)
@@ -379,7 +386,7 @@ namespace StarterAssets
                 if (FootstepAudioClips.Length > 0)
                 {
                     var index = Random.Range(0, FootstepAudioClips.Length);
-                    AudioSource.PlayClipAtPoint(FootstepAudioClips[index], transform.TransformPoint(_controller.center), FootstepAudioVolume);
+                    AudioSource.PlayClipAtPoint(FootstepAudioClips[index], AudioPoint(), FootstepAudioVolume);
                 }
             }
         }
@@ -388,7 +395,7 @@ namespace StarterAssets
         {
             if (animationEvent.animatorClipInfo.weight > 0.5f)
             {
-                AudioSource.PlayClipAtPoint(LandingAudioClip, transform.TransformPoint(_controller.center), FootstepAudioVolume);
+                AudioSource.PlayClipAtPoint(LandingAudioClip, AudioPoint(), FootstepAudioVolume);
             }
         }
     }

@@ -365,6 +365,7 @@ MeshRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
+  m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
 --- !u!135 &7628249726933036046
 SphereCollider:
@@ -919,8 +920,49 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
-  TransitionStateInfoList: []
+  NetworkAnimatorExpanded: 0
+  AuthorityMode: 0
   m_Animator: {fileID: 408742663416170402}
+  TransitionStateInfoList: []
+  AnimatorParameterEntries:
+    ParameterEntries:
+    - name: Speed
+      NameHash: -823668238
+      Synchronize: 1
+      ParameterType: 1
+    - name: Jump
+      NameHash: 125937960
+      Synchronize: 1
+      ParameterType: 4
+    - name: Grounded
+      NameHash: 862969536
+      Synchronize: 1
+      ParameterType: 4
+    - name: FreeFall
+      NameHash: -2098586373
+      Synchronize: 1
+      ParameterType: 4
+    - name: MotionSpeed
+      NameHash: 1939466105
+      Synchronize: 1
+      ParameterType: 1
+    - name: Aiming
+      NameHash: 1191575797
+      Synchronize: 1
+      ParameterType: 4
+    - name: VelocityZ
+      NameHash: 1962481246
+      Synchronize: 1
+      ParameterType: 1
+    - name: VelocityX
+      NameHash: -1695058062
+      Synchronize: 1
+      ParameterType: 1
+    - name: IsWalking
+      NameHash: 1282839668
+      Synchronize: 1
+      ParameterType: 4
+  AnimatorParametersExpanded: 0
 --- !u!114 &4012410057676317962
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -935,9 +977,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
   NetworkTransformExpanded: 1
+  AutoOwnerAuthorityTickOffset: 1
+  PositionInterpolationType: 0
+  RotationInterpolationType: 0
+  ScaleInterpolationType: 0
+  PositionLerpSmoothing: 1
+  PositionMaxInterpolationTime: 0.1
+  RotationLerpSmoothing: 1
+  RotationMaxInterpolationTime: 0.1
+  ScaleLerpSmoothing: 1
+  ScaleMaxInterpolationTime: 0.1
   AuthorityMode: 0
   TickSyncChildren: 0
-  UseUnreliableDeltas: 0
+  UseUnreliableDeltas: 1
   SyncPositionX: 1
   SyncPositionY: 1
   SyncPositionZ: 1
@@ -1007,7 +1059,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ArrowLauncher
   ShowTopMostFoldoutHeaderGroup: 1
-  arrowPrefab: {fileID: 8830401741446121871, guid: 393caf37d9e5ebf4485b4f08fed2ff86, type: 3}
+  arrowPrefab: {fileID: 9053451751575221617, guid: f497b8fadbc990649971ac4582489136, type: 3}
   arrowSpawnPoint: {fileID: 526955942100678007}
   maxPower: 25
   powerMultiplier: 2
@@ -1015,6 +1067,8 @@ MonoBehaviour:
   trajectoryLine: {fileID: 0}
   trajectoryPoints: 50
   trajectoryTimeStep: 0.1
+  previewTimeStep: 0.03
+  maxLagCompensation: 0.3
   crosshairPrefab: {fileID: 45076159340317739, guid: 740e64f1fb6145340b15c91deeaf087f, type: 3}
   crosshairSize: 0.5
   layerMask:
@@ -1229,6 +1283,7 @@ MeshRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
+  m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &8762648467531839046
 GameObject:
@@ -2135,9 +2190,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1595439518494908, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6161395450454790200}
-    - targetCorrespondingSourceObject: {fileID: 1595439518494908, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 5044180152212211060}
     - targetCorrespondingSourceObject: {fileID: 1215921190862250, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3259210238267232043}
@@ -2147,9 +2199,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1215921190862250, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4259301803003019635}
-    - targetCorrespondingSourceObject: {fileID: 1215921190862250, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 4663311484553348560}
     - targetCorrespondingSourceObject: {fileID: 1065495630655074, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4853122977618757849}
@@ -2159,9 +2208,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1065495630655074, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6287765003082460293}
-    - targetCorrespondingSourceObject: {fileID: 1065495630655074, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 3523729934445488226}
     - targetCorrespondingSourceObject: {fileID: 1469517141185714, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2878111068172287116}
@@ -2171,9 +2217,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1469517141185714, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3777024206318913180}
-    - targetCorrespondingSourceObject: {fileID: 1469517141185714, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1574867606995688495}
     - targetCorrespondingSourceObject: {fileID: 1564235188074062, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3779685081295509720}
@@ -2183,9 +2226,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1564235188074062, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2779856032734590151}
-    - targetCorrespondingSourceObject: {fileID: 1564235188074062, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 4089527689813964580}
     - targetCorrespondingSourceObject: {fileID: 1982210356052900, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6516957945871075843}
@@ -2195,9 +2235,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1982210356052900, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8920491330628907250}
-    - targetCorrespondingSourceObject: {fileID: 1982210356052900, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 3857845492159836655}
     - targetCorrespondingSourceObject: {fileID: 1300193837991888, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 820944437724147466}
@@ -2207,9 +2244,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1300193837991888, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1999024245576388791}
-    - targetCorrespondingSourceObject: {fileID: 1300193837991888, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 8653875055917282209}
     - targetCorrespondingSourceObject: {fileID: 1364921626721808, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8338133559740036979}
@@ -2219,9 +2253,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1364921626721808, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 521878897454302060}
-    - targetCorrespondingSourceObject: {fileID: 1364921626721808, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 4552475914766804418}
     - targetCorrespondingSourceObject: {fileID: 1333558405937968, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4568275620628671740}
@@ -2231,9 +2262,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1333558405937968, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1074762512713993762}
-    - targetCorrespondingSourceObject: {fileID: 1333558405937968, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 9201217710923563912}
     - targetCorrespondingSourceObject: {fileID: 1701868306296146, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2739599074817779522}
@@ -2243,9 +2271,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1701868306296146, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 5819664406619725340}
-    - targetCorrespondingSourceObject: {fileID: 1701868306296146, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 5462861934458365377}
     - targetCorrespondingSourceObject: {fileID: 1929414947317714, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1779580745755064629}
@@ -2255,9 +2280,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1929414947317714, guid: e11051163540ebf4884417f50c226d1c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8300766527104312111}
-    - targetCorrespondingSourceObject: {fileID: 1929414947317714, guid: e11051163540ebf4884417f50c226d1c, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 3470152623005021432}
   m_SourcePrefab: {fileID: 100100000, guid: e11051163540ebf4884417f50c226d1c, type: 3}
 --- !u!4 &8026550351389677864 stripped
 Transform:
@@ -2650,42 +2672,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &3523729934445488226
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8028003030106650352}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8028829490867617600 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1929414947317714, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -2787,42 +2773,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &3470152623005021432
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8028829490867617600}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029057217427600832 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1701868306296146, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -2924,42 +2874,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &5462861934458365377
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029057217427600832}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029339687694080822 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1982210356052900, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -3061,42 +2975,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &3857845492159836655
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029339687694080822}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029392892732892802 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1364921626721808, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -3198,42 +3076,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &4552475914766804418
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029392892732892802}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029434305568940962 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1333558405937968, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -3335,42 +3177,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &9201217710923563912
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029434305568940962}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029466976098017090 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1300193837991888, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -3470,42 +3276,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &8653875055917282209
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029466976098017090}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029543165619922232 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1215921190862250, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -3605,42 +3375,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &4663311484553348560
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029543165619922232}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029724776108238894 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1595439518494908, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -3694,42 +3428,6 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
---- !u!114 &5044180152212211060
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029724776108238894}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029765858264739548 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1564235188074062, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -3831,42 +3529,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &4089527689813964580
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029765858264739548}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!1 &8029851805584591904 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1469517141185714, guid: e11051163540ebf4884417f50c226d1c, type: 3}
@@ -3968,42 +3630,6 @@ CharacterJoint:
   m_EnablePreprocessing: 0
   m_MassScale: 1
   m_ConnectedMassScale: 1
---- !u!114 &1574867606995688495
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8029851805584591904}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ShowTopMostFoldoutHeaderGroup: 1
-  NetworkTransformExpanded: 0
-  AuthorityMode: 1
-  TickSyncChildren: 0
-  UseUnreliableDeltas: 0
-  SyncPositionX: 1
-  SyncPositionY: 1
-  SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 0
-  SyncScaleY: 0
-  SyncScaleZ: 0
-  PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
-  ScaleThreshold: 0.01
-  UseQuaternionSynchronization: 0
-  UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 0
-  InLocalSpace: 0
-  SwitchTransformSpaceWhenParented: 0
-  Interpolate: 1
-  SlerpPosition: 0
 --- !u!4 &8032735725257703012 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4778194054162166, guid: e11051163540ebf4884417f50c226d1c, type: 3}

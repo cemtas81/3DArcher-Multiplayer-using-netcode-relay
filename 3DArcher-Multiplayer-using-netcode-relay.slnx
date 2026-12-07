@@ -1,0 +1,11 @@
+﻿<Solution>
+  <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="Assembly-CSharp-firstpass.csproj" />
+  <Project Path="Assembly-CSharp-Editor.csproj" />
+  <Project Path="ShaderGraphVariables.csproj" />
+  <Project Path="Unity.RenderPipelines.Universal.Config.Editor.Tests.csproj" />
+  <Project Path="Samples.NetworkScenarios.csproj" />
+  <Project Path="UberWaterPlannerReflection.csproj" />
+  <Project Path="Assembly-CSharp-Editor-firstpass.csproj" />
+  <Project Path="Unity.RenderPipelines.Universal.Config.Runtime.csproj" />
+</Solution>
