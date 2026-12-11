@@ -6,6 +6,9 @@ public static class Authentication
 {
     public static string PlayerId { get; private set; }
 
+    /// <summary>False until signing in has worked; online matches need it, bot matches do not.</summary>
+    public static bool SignedIn => !string.IsNullOrEmpty(PlayerId);
+
     private static int profileCounter = 0;
     private static readonly object counterLock = new object();
     public static async Task Login()

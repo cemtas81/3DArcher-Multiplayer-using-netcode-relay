@@ -17,7 +17,8 @@ public class TrajectoryPredictor : MonoBehaviour
     /// <param name="points">Number of points to calculate</param>
     /// <param name="timeStep">Time step between calculations</param>
     /// <param name="gravityMultiplier">Multiplier for gravity to adjust curve</param>
-    public void PredictTrajectory(Vector3 startPosition, Vector3 velocity, LineRenderer lineRenderer, int points, float timeStep, float gravityMultiplier = 1f)
+    /// <param name="throughPeople">The arrow goes through people (a giant or a piercing one): the line does too.</param>
+    public void PredictTrajectory(Vector3 startPosition, Vector3 velocity, LineRenderer lineRenderer, int points, float timeStep, float gravityMultiplier = 1f, bool throughPeople = false)
     {
         if (points < 2) points = 2;
         if (pointBuffer.Length < points) pointBuffer = new Vector3[points];
@@ -50,7 +51,7 @@ public class TrajectoryPredictor : MonoBehaviour
                 }
 
                 // Obstacle: end the line at the hit point
-                if (CheckTrajectoryCollision(pointBuffer[count - 1], position, out Vector3 hitPoint))
+                if (CheckTrajectoryCollision(pointBuffer[count - 1], position, throughPeople, out Vector3 hitPoint))
                 {
                     pointBuffer[count++] = hitPoint;
                     break;
@@ -116,7 +117,7 @@ public class TrajectoryPredictor : MonoBehaviour
     /// <summary>
     /// Checks for collision along the trajectory path
     /// </summary>
-    private bool CheckTrajectoryCollision(Vector3 start, Vector3 end, out Vector3 hitPoint)
+    private bool CheckTrajectoryCollision(Vector3 start, Vector3 end, bool throughPeople, out Vector3 hitPoint)
     {
         hitPoint = end;
         
@@ -128,20 +129,23 @@ public class TrajectoryPredictor : MonoBehaviour
         
         direction = direction.normalized;
         
-        // Raycast between trajectory points
-        RaycastHit hit;
-        if (Physics.Raycast(start, direction, out hit, distance,layerMask))
+        // Raycast between trajectory points: the nearest solid thing, not a projectile or a trigger (nor a person,
+        // for an arrow that goes through people).
+        int count = Physics.RaycastNonAlloc(start, direction, s_Hits, distance, layerMask);
+        float nearest = float.MaxValue;
+        for (int i = 0; i < count; i++)
         {
-            // Ignore projectile objects and triggers
-            if (hit.collider.GetComponent<ArrowFollowTrajectory>() == null && !hit.collider.isTrigger)
-            {
-                hitPoint = hit.point;
-                return true;
-            }
+            Collider struck = s_Hits[i].collider;
+            if (struck.isTrigger || struck.GetComponent<ArrowFollowTrajectory>() != null) continue;
+            if (throughPeople && struck.GetComponentInParent<PlayerHealth>() != null) continue;
+            if (s_Hits[i].distance >= nearest) continue;
+            nearest = s_Hits[i].distance;
+            hitPoint = s_Hits[i].point;
         }
-        
-        return false;
+        return nearest < float.MaxValue;
     }
+
+    private static readonly RaycastHit[] s_Hits = new RaycastHit[16];
     
     /// <summary>
     /// Simulates the complete trajectory and returns the landing position
@@ -176,7 +180,7 @@ public class TrajectoryPredictor : MonoBehaviour
             }
             
             // Check for obstacle collision
-            if (CheckTrajectoryCollision(currentPosition, newPosition, out Vector3 hitPoint))
+            if (CheckTrajectoryCollision(currentPosition, newPosition, false, out Vector3 hitPoint))
             {
                 return hitPoint;
             }

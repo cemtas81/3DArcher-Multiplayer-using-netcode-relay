@@ -612,6 +612,8 @@ GameObject:
   - component: {fileID: -519011775308766096}
   - component: {fileID: 4956249149528076841}
   - component: {fileID: 6311211760210139593}
+  - component: {fileID: 2173731826658341701}
+  - component: {fileID: 6732219401918361597}
   m_Layer: 14
   m_Name: ArcherRider
   m_TagString: Player
@@ -775,6 +777,8 @@ MonoBehaviour:
   BottomClamp: -30
   CameraAngleOverride: 0
   LockCameraPosition: 0
+  SpeedMultiplier: 1
+  BotDriven: 0
 --- !u!114 &4985811655077203642
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -907,6 +911,12 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   health: 100
   currentHealth: 0
+  headMultiplier: 5
+  torsoMultiplier: 2
+  hipsMultiplier: 1.5
+  upperLimbMultiplier: 1
+  lowerLimbMultiplier: 0.75
+  grazeMaxMultiplier: 1
 --- !u!114 &4735154769372486585
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1028,6 +1038,7 @@ MonoBehaviour:
   goal2: 3
   iKactive: 0
   anim: {fileID: 408742663416170402}
+  blendSharpness: 12
 --- !u!114 &4843536160057684094
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1061,9 +1072,19 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   arrowPrefab: {fileID: 9053451751575221617, guid: f497b8fadbc990649971ac4582489136, type: 3}
   arrowSpawnPoint: {fileID: 526955942100678007}
-  maxPower: 25
-  powerMultiplier: 2
-  straightArrowSpeedMultiplier: 2
+  minPull: 0.02
+  fullPull: 0.3
+  shotCooldown: 0.6
+  fullDrawSeconds: 0.8
+  arcAngle: 40
+  arcRange: {x: 4, y: 40}
+  arcSpeedScale: {x: 1.1, y: 1.6}
+  gravityMultiplier: 1
+  straightRange: {x: 12, y: 60}
+  straightSpeedScale: {x: 1.2, y: 2.2}
+  aimSharpness: 18
+  arcSnapShare: 0.25
+  arcSnapMeters: 3
   trajectoryLine: {fileID: 0}
   trajectoryPoints: 50
   trajectoryTimeStep: 0.1
@@ -1071,25 +1092,15 @@ MonoBehaviour:
   maxLagCompensation: 0.3
   crosshairPrefab: {fileID: 45076159340317739, guid: 740e64f1fb6145340b15c91deeaf087f, type: 3}
   crosshairSize: 0.5
+  crosshairOnTargetColor: {r: 1, g: 0.12, b: 0.08, a: 1}
+  crosshairLift: 1
   layerMask:
     serializedVersion: 2
     m_Bits: 133201915
   aim: {fileID: 9023238152600466618}
-  useIsometricMode: 1
-  arcHeightMultiplier: 1
-  gravityMultiplier: 1
-  flattenStartDragDistance: 500
-  flattenMaxDragDistance: 700
-  minGravityMultiplier: 0.01
-  completelyFlatThreshold: 0.95
-  minDragDistance: 12
-  maxDeviationRadius: 0.75
-  playerExperience: 0
-  deviationFrequency: 1.5
-  deviationSmoothing: 10
-  isAiming: 0
   mainCamera: {fileID: 0}
   trajectoryPredictor: {fileID: 4843536160057684094}
+  isAiming: 0
 --- !u!114 &-519011775308766096
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1116,10 +1127,13 @@ MonoBehaviour:
   kControl: {fileID: 0}
   ignoredLayers:
     serializedVersion: 2
-    m_Bits: 98308
+    m_Bits: 229380
   _groundLayers:
     serializedVersion: 2
     m_Bits: 128
+  spectatorSpeed: 14
+  spectatorFastMultiplier: 2
+  spectatorHeightSmoothing: 4
 --- !u!54 &4956249149528076841
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -1164,6 +1178,35 @@ MonoBehaviour:
   UseRigidBodyForMotion: 0
   AutoUpdateKinematicState: 1
   AutoSetKinematicOnDespawn: 1
+--- !u!114 &2173731826658341701
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7367536327205264795}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4082e77f69f1e24a93bdb6cb248973e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerPowerUps
+  ShowTopMostFoldoutHeaderGroup: 1
+  slowMultiplier: 0.45
+  burnDamagePerSecond: 9
+  burnTick: 0.5
+--- !u!114 &6732219401918361597
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7367536327205264795}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 670a7a6a20337e546a8d19bb86891a6f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PartyPlayer
+  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &7607175778156501553
 GameObject:
   m_ObjectHideFlags: 0

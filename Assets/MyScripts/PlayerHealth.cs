@@ -42,19 +42,26 @@ public class PlayerHealth : NetworkBehaviour, IHealable, IDamagable, IHitZones
         public float Health;
         public bool dead;
         public Vector3 HitPoint; // travels with the state so every peer plays the same death
+        public Vector3 Push;     // how hard the killing blow throws the body, the same on every peer
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
             serializer.SerializeValue(ref Health);
             serializer.SerializeValue(ref dead);
             serializer.SerializeValue(ref HitPoint);
+            serializer.SerializeValue(ref Push);
         }
     }
+
+    /// <summary>Every spawned player on this peer.</summary>
+    public static readonly List<PlayerHealth> All = new List<PlayerHealth>();
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
         healthVariable.OnValueChanged += OnHealthChanged;
+        if (!All.Contains(this)) All.Add(this);
+        if (IsServer && !TryGetComponent(out PoseHistory _)) gameObject.AddComponent<PoseHistory>(); // for lag compensation
 
         if (IsServer)
         {
@@ -66,6 +73,7 @@ public class PlayerHealth : NetworkBehaviour, IHealable, IDamagable, IHitZones
     public override void OnNetworkDespawn()
     {
         healthVariable.OnValueChanged -= OnHealthChanged;
+        All.Remove(this);
         base.OnNetworkDespawn();
     }
 
@@ -91,12 +99,21 @@ public class PlayerHealth : NetworkBehaviour, IHealable, IDamagable, IHitZones
         DisableRagdoll();
     }
 
+    // A short red tint on every peer when the player is hurt. This component is disabled on other
+    // players' characters, so the effect runs on the shared effect runner instead of here.
+    private Renderer[] _renderers;
+
+    private void HurtFlash()
+    {
+        if (_renderers == null) _renderers = GetComponentsInChildren<SkinnedMeshRenderer>();
+        PartyFx.Tint(_renderers, new Color(1f, 0.3f, 0.3f), 0.12f);
+    }
+
     // Single death path: every peer reacts to the server-written NetworkVariable exactly once.
     private void OnHealthChanged(HealthUpdate previous, HealthUpdate current)
     {
-        Debug.Log($"[{NetworkManager.Singleton.LocalClientId}] Health updated: {current.Health}, Dead: {current.dead}");
-
         currentHealth = current.Health;
+        if (current.Health < previous.Health && !current.dead) HurtFlash();
         if (current.dead && !previous.dead)
         {
             Death(current.HitPoint);
@@ -127,12 +144,38 @@ public class PlayerHealth : NetworkBehaviour, IHealable, IDamagable, IHitZones
 
         foreach (var rigidbody in _ragdollRigidbodies)
         {
-            if (rigidbody != rb) rigidbody.isKinematic = false;
+            if (rigidbody == rb) continue;
+            rigidbody.isKinematic = false;
+            // Explosions and heavy hits throw the body; the same push on every peer.
+            if (forceDirection.sqrMagnitude > 0.01f) rigidbody.linearVelocity = forceDirection;
         }
         if (IsOwner) networkTransform.enabled = false;
     }
 
     public bool IsDead => healthVariable.Value.dead;
+    public float HealthValue => healthVariable.Value.Health;
+    public float MaxHealth => health;
+
+    // Who hurt this player last, so a fall into the water or a fire still credits them.
+    private ulong _lastAttacker;
+    private float _lastAttackTime = -100f;
+    private const float k_CreditWindow = 6f;
+
+    public bool TryGetRecentAttacker(out ulong attacker)
+    {
+        attacker = _lastAttacker;
+        return Time.time - _lastAttackTime < k_CreditWindow;
+    }
+
+    /// <summary>True when the part is the head and the shot struck it directly.</summary>
+    public bool IsHeadshot(Transform part, bool direct)
+    {
+        if (!direct || part == null) return false;
+        if (_zoneByBone == null) BuildZones();
+        for (Transform bone = part; bone != null && bone != transform; bone = bone.parent)
+            if (_zoneByBone.TryGetValue(bone, out float multiplier)) return multiplier >= headMultiplier;
+        return false;
+    }
 
     public float DamageMultiplier(Transform part, bool direct)
     {
@@ -177,41 +220,92 @@ public class PlayerHealth : NetworkBehaviour, IHealable, IDamagable, IHitZones
     // Server-authoritative damage: only the server can change health; clients cannot request it.
     public void Damage(float damage, Vector3 hitPoint)
     {
-        if (!IsServer || healthVariable.Value.dead) return;
+        ServerApplyDamage(new DamageInfo { Amount = damage, Point = hitPoint, Cause = DamageCause.Arrow });
+    }
 
-        float newHealth = Mathf.Max(0f, healthVariable.Value.Health - damage);
+    /// <summary>Applies damage on the server. Returns how much health it took.</summary>
+    public float ServerApplyDamage(DamageInfo info)
+    {
+        if (!IsServer || !IsSpawned || healthVariable.Value.dead || info.Amount <= 0f) return 0f;
+        if (PartyMatch.Instance != null && !PartyMatch.Instance.DamageAllowed) return 0f;
+
+        float amount = info.Amount;
+        // On the easier levels a bot's hits on a person land softer.
+        if (info.HasAttacker && PartyPlayer.IsBotId(info.Attacker) && !PartyPlayer.IsBotOf(this))
+            amount *= BotBrain.DamageScale(MatchSetup.Skill);
+        if (TryGetComponent(out PlayerPowerUps powerUps) && info.Cause != DamageCause.Fall)
+            amount = powerUps.ServerAbsorb(amount);
+
+        if (info.HasAttacker && info.Attacker != PartyPlayer.IdOf(this))
+        {
+            _lastAttacker = info.Attacker;
+            _lastAttackTime = Time.time;
+        }
+
+        float before = healthVariable.Value.Health;
+        float newHealth = Mathf.Max(0f, before - amount);
+        bool killed = newHealth <= 0f;
+
+        Vector3 push = info.Push;
+        if (killed && push.sqrMagnitude < 0.01f)
+        {
+            Vector3 away = transform.position + Vector3.up - info.Point;
+            push = (away.sqrMagnitude > 1e-4f ? away.normalized : -transform.forward) * 3f;
+        }
+
         healthVariable.Value = new HealthUpdate
         {
             Health = newHealth,
-            dead = newHealth <= 0f,
-            HitPoint = hitPoint
+            dead = killed,
+            HitPoint = info.Point,
+            Push = push,
         };
+
+        if (!killed && info.Push.sqrMagnitude > 0.01f) KnockbackRpc(info.Push);
+        if (killed && powerUps != null) powerUps.ServerClearAll();
+
+        if (PartyMatch.Instance != null) PartyMatch.Instance.ServerOnDamage(this, info, before - newHealth, killed);
+        return before - newHealth;
+    }
+
+    public void ServerHeal(float amount)
+    {
+        if (!IsServer || healthVariable.Value.dead) return;
+        var state = healthVariable.Value;
+        state.Health = Mathf.Min(health, state.Health + amount);
+        healthVariable.Value = state;
     }
 
     public void Heal(float heal)
     {
-        Debug.Log("Player heals: " + heal);
+        ServerHeal(heal);
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void KnockbackRpc(Vector3 push)
+    {
+        if (thirdPersonController != null && !IsDead) thirdPersonController.AddImpulse(push);
     }
 
     void Death(Vector3 hitPoint)
     {
         Debug.LogWarning("Player is dead");
-        if (IsOwner) // Only the owner disables their controls
+        bool localHuman = PartyPlayer.IsLocalHumanOf(this);
+        if (IsOwner) // Only the owner disables their controls (the server, for a bot)
         {
             if (playerController != null) playerController.enabled = false;
             if (thirdPersonController != null) thirdPersonController.enabled = false;
 
             // No more shooting or turning the body; the camera is theirs to fly around the match.
             if (TryGetComponent(out ArrowLauncher launcher)) launcher.StopForDeath();
-            if (TryGetComponent(out IsometricCharacterController mover)) mover.BeginSpectating();
+            if (localHuman && TryGetComponent(out IsometricCharacterController mover)) mover.BeginSpectating();
         }
 
         // Every peer plays the ragdoll itself; the bones are no longer sent over the network.
         anim.enabled = false;
-        Vector3 forceDirection = (hitPoint-transform.position).normalized; // Calculate the direction opposite to the hit point            
-        //rb.AddForce(forceDirection * 10, ForceMode.Impulse); // Apply force in the opposite direction        
-        EnableRagdoll(forceDirection);
-        
+        Vector3 push = healthVariable.Value.Push;
+        EnableRagdoll(push);
+        PartyAudio.Play(PartyAudio.Sound.Death, transform.position + Vector3.up, localHuman ? 1f : 0.7f);
     }
 
 }

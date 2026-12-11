@@ -88,6 +88,88 @@ namespace StarterAssets
         private float _verticalVelocity;
         private float _terminalVelocity = 53.0f;
 
+        // Party mode: power-ups scale the run speed; explosions and jump pads push the character.
+        [HideInInspector] public float SpeedMultiplier = 1f;
+        /// <summary>Set for a bot: the move input is a direction in the world, and menus do not stop it.</summary>
+        [HideInInspector] public bool BotDriven;
+        private Vector3 _externalVelocity;
+        private float _launchGrace;
+
+        /// <summary>Pushes the character: the horizontal part slides off, the vertical part lifts it.</summary>
+        public void AddImpulse(Vector3 velocity)
+        {
+            _externalVelocity += new Vector3(velocity.x, 0f, velocity.z);
+            if (velocity.y > 0f)
+            {
+                _verticalVelocity = Mathf.Max(_verticalVelocity, velocity.y);
+                _launchGrace = 0.15f; // still touching the ground on the first frames: do not cancel the lift
+                Grounded = false;
+            }
+        }
+
+        // Party mode: the dash, the one way out from under a sealed arrow. Two charges that fill again one at a time.
+        public const int DashCharges = 2;
+        public const float DashDistance = 3.5f, DashSeconds = 0.22f, DashRecharge = 2.5f;
+        private float _dashCharge = DashCharges;
+        private float _dashLeft;
+        private float _dashSettle; // through a dash and a moment after: the run speed is its own, not what the dash added
+        private Vector3 _dashVelocity;
+        private PlayerHealth _health;
+
+        /// <summary>Charges ready, with the one filling as a fraction (1.4: one ready, the next 40% full).</summary>
+        public float DashCharge => _dashCharge;
+        /// <summary>When the last dash started (Time.time).</summary>
+        public float LastDashAt { get; private set; } = float.NegativeInfinity;
+        public bool Dashing => _dashLeft > 0f;
+
+        /// <summary>Dashes along a direction in the world, if a charge is ready. Slowed (iced), it carries less far.</summary>
+        public bool TryDash(Vector3 direction)
+        {
+            direction.y = 0f;
+            if (_dashCharge < 1f || _dashLeft > 0f || direction.sqrMagnitude < 0.0001f) return false;
+            if (_health == null) TryGetComponent(out _health);
+            if (_health != null && _health.IsDead) return false;
+
+            _dashCharge -= 1f;
+            _dashLeft = DashSeconds;
+            _dashSettle = DashSeconds + 0.1f;
+            _dashVelocity = direction.normalized * (DashDistance / DashSeconds * Mathf.Clamp(SpeedMultiplier, 0.5f, 1f));
+            LastDashAt = Time.time;
+            PartyAudio.Play(PartyAudio.Sound.Dash, transform.position + Vector3.up, 0.8f, 1.25f);
+            PartyFx.Dust(transform.position, 0.8f);
+            if (TryGetComponent(out ArrowLauncher launcher)) launcher.OwnerDashed(); // sealed arrows on their way may let go
+            return true;
+        }
+
+        // A person's dash: where they are running, or straight back from where they face when they stand.
+        private void DashFromKeys()
+        {
+            if (!Input.GetKeyDown(KeyCode.LeftControl) && !Input.GetKeyDown(KeyCode.F)) return;
+            Vector3 direction = -transform.forward;
+            if (_input.move != Vector2.zero)
+            {
+                float yaw = Mathf.Atan2(_input.move.x, _input.move.y) * Mathf.Rad2Deg + _mainCamera.transform.eulerAngles.y;
+                direction = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            }
+            TryDash(direction);
+        }
+
+        /// <summary>Moves the character instantly, dropping any momentum.</summary>
+        public void Warp(Vector3 position)
+        {
+            if (_controller == null) _controller = GetComponent<CharacterController>();
+            bool wasEnabled = _controller.enabled;
+            _controller.enabled = false;
+            transform.position = position;
+            _controller.enabled = wasEnabled;
+            _externalVelocity = Vector3.zero;
+            _verticalVelocity = 0f;
+            _dashLeft = 0f; // a warp ends a dash
+            _dashSettle = 0f;
+        }
+
+        public bool IsAirborneFromLaunch => _launchGrace > 0f || (!Grounded && _verticalVelocity > 0f);
+
         // timeout deltatime
         private float _jumpTimeoutDelta;
         private float _fallTimeoutDelta;
@@ -158,6 +240,19 @@ namespace StarterAssets
             
             _hasAnimator = TryGetComponent(out _animator);
 
+            // A menu is open: stand still (gravity still works).
+            if (GameShell.InputBlocked && !BotDriven)
+            {
+                _input.move = Vector2.zero;
+                _input.jump = false;
+                _input.sprint = false;
+            }
+            else if (!BotDriven)
+            {
+                DashFromKeys();
+            }
+            if (_dashCharge < DashCharges) _dashCharge = Mathf.Min(DashCharges, _dashCharge + Time.deltaTime / DashRecharge);
+
             JumpAndGravity();
             GroundedCheck();
             Move();
@@ -182,7 +277,7 @@ namespace StarterAssets
             // set sphere position, with offset
             Vector3 spherePosition = new Vector3(transform.position.x, transform.position.y - GroundedOffset,
                 transform.position.z);
-            Grounded = Physics.CheckSphere(spherePosition, GroundedRadius, GroundLayers,
+            Grounded = _launchGrace <= 0f && Physics.CheckSphere(spherePosition, GroundedRadius, GroundLayers,
                 QueryTriggerInteraction.Ignore);
 
             // update animator if using character
@@ -216,7 +311,7 @@ namespace StarterAssets
         private void Move()
         {
             // set target speed based on move speed, sprint speed and if sprint is pressed
-            float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
+            float targetSpeed = (_input.sprint ? SprintSpeed : MoveSpeed) * SpeedMultiplier;
 
             // a simplistic acceleration and deceleration designed to be easy to remove, replace, or iterate upon
 
@@ -226,6 +321,12 @@ namespace StarterAssets
 
             // a reference to the players current horizontal velocity
             float currentHorizontalSpeed = new Vector3(_controller.velocity.x, 0.0f, _controller.velocity.z).magnitude;
+            if (_dashSettle > 0f)
+            {
+                // The dash is no run: it must not speed the run up, or the character slides on after it.
+                currentHorizontalSpeed = _speed;
+                _dashSettle -= Time.deltaTime;
+            }
 
             float speedOffset = 0.1f;
             float inputMagnitude = _input.analogMovement ? _input.move.magnitude : 1f;
@@ -258,7 +359,7 @@ namespace StarterAssets
             if (_input.move != Vector2.zero)
             {
                 _targetRotation = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg +
-                                  _mainCamera.transform.eulerAngles.y;
+                                  (BotDriven ? 0f : _mainCamera.transform.eulerAngles.y);
                 float rotation = Mathf.SmoothDampAngle(transform.eulerAngles.y, _targetRotation, ref _rotationVelocity,
                     RotationSmoothTime);
 
@@ -271,8 +372,21 @@ namespace StarterAssets
             Vector3 targetDirection = Quaternion.Euler(0.0f, _targetRotation, 0.0f) * Vector3.forward;
 
             // move the player
-            _controller.Move(targetDirection.normalized * (_speed * Time.deltaTime) +
+            // A dash carries it on top of the run, for a moment.
+            Vector3 dash = Vector3.zero;
+            if (_dashLeft > 0f)
+            {
+                dash = _dashVelocity * Mathf.Min(Time.deltaTime, _dashLeft);
+                _dashLeft -= Time.deltaTime;
+            }
+
+            _controller.Move(dash + targetDirection.normalized * (_speed * Time.deltaTime) +
+                             _externalVelocity * Time.deltaTime +
                              new Vector3(0.0f, _verticalVelocity, 0.0f) * Time.deltaTime);
+
+            // Pushes fade quickly on the ground and slowly in the air.
+            float drag = Grounded && _launchGrace <= 0f ? 7f : 0.8f;
+            _externalVelocity = Vector3.MoveTowards(_externalVelocity, Vector3.zero, _externalVelocity.magnitude * drag * Time.deltaTime + 0.5f * Time.deltaTime);
 
             // update animator if using character
             if (_hasAnimator)
@@ -284,6 +398,12 @@ namespace StarterAssets
 
         private void JumpAndGravity()
         {
+            if (_launchGrace > 0f)
+            {
+                _launchGrace -= Time.deltaTime;
+                Grounded = false;
+            }
+
             if (Grounded)
             {
                 // reset the fall timeout timer

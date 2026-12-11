@@ -26,14 +26,14 @@ public class CanvasUtilities : MonoBehaviour {
     }
 
     public void Toggle(bool on, string text = null, bool instant = false) {
-        _loaderText.text = text;
+        _loaderText.text = Loc.T(text);
         _loader.gameObject.SetActive(on);
         _tween?.Kill();
         _tween = _loader.DOFade(on ? 1 : 0, instant ? 0 : _fadeTime);
     }
 
     public void ShowError(string error) {
-        _errorText.text = error;
+        _errorText.text = Loc.T(error);
         _errorText.DOFade(1, _fadeTime).OnComplete(() => { _errorText.DOFade(0, _fadeTime).SetDelay(1); });
     }
 
@@ -55,10 +55,10 @@ public class CanvasUtilities : MonoBehaviour {
 
 public class Load : IDisposable {
     public Load(string text) {
-        CanvasUtilities.Instance.Toggle(true, text);
+        if (CanvasUtilities.Instance != null) CanvasUtilities.Instance.Toggle(true, text);
     }
 
     public void Dispose() {
-        CanvasUtilities.Instance.Toggle(false);
+        if (CanvasUtilities.Instance != null) CanvasUtilities.Instance.Toggle(false);
     }
 }

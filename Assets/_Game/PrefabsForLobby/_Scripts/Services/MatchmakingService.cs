@@ -25,6 +25,9 @@ public static class MatchmakingService {
 
     public static event Action<Lobby> CurrentLobbyRefreshed;
 
+    /// <summary>The lobby this player is in, or null.</summary>
+    public static Lobby CurrentLobby => _currentLobby;
+
     public static void ResetStatics() {
         if (Transport != null) {
             Transport.Shutdown();
@@ -84,9 +87,14 @@ public static class MatchmakingService {
     }
 
     private static async void Heartbeat() {
-        _heartbeatSource = new CancellationTokenSource();
-        while (!_heartbeatSource.IsCancellationRequested && _currentLobby != null) {
-            await LobbyService.Instance.SendHeartbeatPingAsync(_currentLobby.Id);
+        var source = _heartbeatSource = new CancellationTokenSource();
+        while (!source.IsCancellationRequested && _currentLobby != null) {
+            try {
+                await LobbyService.Instance.SendHeartbeatPingAsync(_currentLobby.Id);
+            }
+            catch (Exception e) {
+                Debug.LogWarning($"Lobby heartbeat failed: {e.Message}");
+            }
             await Task.Delay(HeartbeatInterval * 1000);
         }
     }
@@ -101,11 +109,22 @@ public static class MatchmakingService {
     }
 
     private static async void PeriodicallyRefreshLobby() {
-        _updateLobbySource = new CancellationTokenSource();
+        var source = _updateLobbySource = new CancellationTokenSource();
         await Task.Delay(LobbyRefreshRate * 1000);
-        while (!_updateLobbySource.IsCancellationRequested && _currentLobby != null) {
-            _currentLobby = await LobbyService.Instance.GetLobbyAsync(_currentLobby.Id);
-            CurrentLobbyRefreshed?.Invoke(_currentLobby);
+        while (!source.IsCancellationRequested && _currentLobby != null) {
+            try {
+                var lobby = await LobbyService.Instance.GetLobbyAsync(_currentLobby.Id);
+                // We may have left while the request was on its way back.
+                if (source.IsCancellationRequested) break;
+                _currentLobby = lobby;
+                CurrentLobbyRefreshed?.Invoke(_currentLobby);
+            }
+            catch (LobbyServiceException e) when (e.Reason == LobbyExceptionReason.LobbyNotFound) {
+                break; // the host closed the lobby
+            }
+            catch (Exception e) {
+                Debug.LogWarning($"Lobby refresh failed: {e.Message}");
+            }
             await Task.Delay(LobbyRefreshRate * 1000);
         }
     }
@@ -114,14 +133,20 @@ public static class MatchmakingService {
         _heartbeatSource?.Cancel();
         _updateLobbySource?.Cancel();
 
-        if (_currentLobby != null)
-            try {
-                if (_currentLobby.HostId == Authentication.PlayerId) await LobbyService.Instance.DeleteLobbyAsync(_currentLobby.Id);
-                else await LobbyService.Instance.RemovePlayerAsync(_currentLobby.Id, Authentication.PlayerId);
-                _currentLobby = null;
-            }
-            catch (Exception e) {
-                Debug.Log(e);
-            }
+        if (_currentLobby == null) return;
+
+        // Forget the lobby first, even if the service call below fails.
+        var lobby = _currentLobby;
+        _currentLobby = null;
+        try {
+            if (lobby.HostId == Authentication.PlayerId) await LobbyService.Instance.DeleteLobbyAsync(lobby.Id);
+            else await LobbyService.Instance.RemovePlayerAsync(lobby.Id, Authentication.PlayerId);
+        }
+        catch (LobbyServiceException e) when (e.Reason == LobbyExceptionReason.LobbyNotFound) {
+            // The host already closed it.
+        }
+        catch (Exception e) {
+            Debug.Log(e);
+        }
     }
 }

@@ -74,6 +74,12 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/NetcodePlus/Demo/Scenes/ServerLobby.unity
     guid: 6850636c2775ea948b1fae8cfcc45e4a
+  - enabled: 1
+    path: Assets/ArcherScenes/Party_Castle.unity
+    guid: ac689c234e995d2409da6dfe6bf11cfa
+  - enabled: 1
+    path: Assets/ArcherScenes/Party_Camp.unity
+    guid: 2d59905df1a92e5479200364c648beec
   m_configObjects:
     Unity.XR.Oculus.Settings: {fileID: 11400000, guid: 290a6e6411d135049940bec2237b8938, type: 2}
     com.unity.addressableassets: {fileID: 11400000, guid: b1c14406d3c1b3848be3b07dd2e8e753, type: 2}

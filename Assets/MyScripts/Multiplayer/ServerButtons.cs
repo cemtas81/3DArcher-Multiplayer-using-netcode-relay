@@ -8,8 +8,9 @@ public class ServerButtons : NetworkBehaviour
     [SerializeField] private NetworkVariable<int> playersIn=new NetworkVariable<int>(0,NetworkVariableReadPermission.Everyone);
     private void Update()
     {
-        networkText.text = "Players in: " + playersIn.Value.ToString();
-        if (!IsServer) return;
+        // "Players in" was a test overlay; the match scoreboard shows who is playing.
+        if (networkText != null && networkText.gameObject.activeSelf) networkText.gameObject.SetActive(false);
+        if (!IsServer || NetworkManager.Singleton == null) return;
         playersIn.Value = NetworkManager.Singleton.ConnectedClientsList.Count;
        
     }

@@ -7,6 +7,8 @@ using UnityEngine.SceneManagement;
 
 #pragma warning disable CS4014
 
+public enum LobbyView { List, Create, Room }
+
 /// <summary>
 ///     Lobby orchestrator. I put as much UI logic within the three sub screens,
 ///     but the transport and RPC logic remains here. It's possible we could pull
@@ -16,10 +18,26 @@ public class LobbyOrchestrator : NetworkBehaviour {
     [SerializeField] private CreateLobbyScreen _createScreen;
     [SerializeField] private RoomScreen _roomScreen;
 
+    public static LobbyOrchestrator Instance { get; private set; }
+
+    /// <summary>Raised when the lobby moves between the match list, the create form and the waiting room.</summary>
+    public static event Action<LobbyView> ViewChanged;
+
+    public LobbyView View { get; private set; } = LobbyView.List;
+
+    /// <summary>Who is in the waiting room, and whether each is ready.</summary>
+    public IReadOnlyDictionary<ulong, bool> Players => _playersInLobby;
+
+    // The sample's own screens, used only when the scene has no LobbyMenu drawing the lobby instead.
+    private bool _classicScreens = true;
+
+    private void Awake() {
+        Instance = this;
+    }
+
     private void Start() {
-        _mainLobbyScreen.gameObject.SetActive(true);
-        _createScreen.gameObject.SetActive(false);
-        _roomScreen.gameObject.SetActive(false);
+        _classicScreens = FindFirstObjectByType<LobbyMenu>(FindObjectsInactive.Include) == null;
+        Show(LobbyView.List);
 
         CreateLobbyScreen.LobbyCreated += CreateLobby;
         LobbyRoomPanel.LobbySelected += OnLobbySelected;
@@ -29,6 +47,26 @@ public class LobbyOrchestrator : NetworkBehaviour {
         NetworkObject.DestroyWithScene = true;
     }
 
+    private void Show(LobbyView view) {
+        View = view;
+        if (_mainLobbyScreen != null) _mainLobbyScreen.gameObject.SetActive(_classicScreens && view == LobbyView.List);
+        if (_createScreen != null) _createScreen.gameObject.SetActive(_classicScreens && view == LobbyView.Create);
+        if (_roomScreen != null) _roomScreen.gameObject.SetActive(_classicScreens && view == LobbyView.Room);
+        ViewChanged?.Invoke(view);
+    }
+
+    // Entry points for the lobby menu.
+    public void ShowList() => Show(LobbyView.List);
+    public void ShowCreate() => Show(LobbyView.Create);
+    public void JoinMatch(Lobby lobby) => OnLobbySelected(lobby);
+    public void CreateMatch(LobbyData data) => CreateLobby(data);
+    public void StartMatch() => OnGameStart();
+
+    public void LeaveMatch() {
+        Show(LobbyView.List);
+        OnLobbyLeft();
+    }
+
     #region Main Lobby
 
     private async void OnLobbySelected(Lobby lobby) {
@@ -36,8 +74,7 @@ public class LobbyOrchestrator : NetworkBehaviour {
             try {
                 await MatchmakingService.JoinLobbyWithAllocation(lobby.Id);
 
-                _mainLobbyScreen.gameObject.SetActive(false);
-                _roomScreen.gameObject.SetActive(true);
+                Show(LobbyView.Room);
 
                 NetworkManager.Singleton.StartClient();
             }
@@ -59,8 +96,7 @@ public class LobbyOrchestrator : NetworkBehaviour {
             try {
                 await MatchmakingService.CreateLobbyWithAllocation(data);
 
-                _createScreen.gameObject.SetActive(false);
-                _roomScreen.gameObject.SetActive(true);
+                Show(LobbyView.Room);
 
                 // Starting the host immediately will keep the relay server alive
                 NetworkManager.Singleton.StartHost();
@@ -122,15 +158,15 @@ public class LobbyOrchestrator : NetworkBehaviour {
             // Handle locally
             if (_playersInLobby.ContainsKey(playerId)) _playersInLobby.Remove(playerId);
 
-            // Propagate all clients
-            RemovePlayerClientRpc(playerId);
+            // Propagate all clients; not while the host is closing its own room, when nobody is left to tell
+            var network = NetworkManager.Singleton;
+            if (network != null && network.IsListening && !network.ShutdownInProgress) RemovePlayerClientRpc(playerId);
 
             UpdateInterface();
         }
         else {
             // This happens when the host disconnects the lobby
-            _roomScreen.gameObject.SetActive(false);
-            _mainLobbyScreen.gameObject.SetActive(true);
+            Show(LobbyView.List);
             OnLobbyLeft();
         }
     }
@@ -167,7 +203,7 @@ public class LobbyOrchestrator : NetworkBehaviour {
     }
     
     public override void OnDestroy() {
-     
+        if (Instance == this) Instance = null;
         base.OnDestroy();
         CreateLobbyScreen.LobbyCreated -= CreateLobby;
         LobbyRoomPanel.LobbySelected -= OnLobbySelected;
@@ -185,7 +221,7 @@ public class LobbyOrchestrator : NetworkBehaviour {
         using (new Load("Starting the game...")) {
             await MatchmakingService.LockLobby();
             //NetworkManager.Singleton.SceneManager.LoadScene("Game", LoadSceneMode.Single);
-            NetworkManager.Singleton.SceneManager.LoadScene("ArcherTagMultiplayer", LoadSceneMode.Single);
+            NetworkManager.Singleton.SceneManager.LoadScene(PartyMaps.Scene(MatchSetup.Map), LoadSceneMode.Single); // chosen when the match was made
         }
     }
 

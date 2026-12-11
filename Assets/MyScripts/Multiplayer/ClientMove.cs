@@ -33,7 +33,15 @@ public class ClientMove : NetworkBehaviour
     {
         base.OnNetworkSpawn();
 
-        if (IsOwner)
+        // A bot's character is the server's: it moves and fights, but takes no mouse, keyboard or camera.
+        var party = GetComponent<PartyPlayer>();
+        if (IsOwner && party != null && party.IsBot)
+        {
+            health.enabled = true;
+            characterController.enabled = true;
+            assetsInputs.enabled = false;
+        }
+        else if (IsOwner)
         {
             playerInput.enabled = true;
             assetsInputs.enabled = true;

@@ -10,6 +10,8 @@ TagManager:
   - cockpit_capitalLaser
   - Arrow
   - EnemyArrow
+  - World
+  - Water
   layers:
   - Default
   - TransparentFX
@@ -28,8 +30,8 @@ TagManager:
   - Player
   - Arrow
   - EnemyArrow
-  - 
-  - 
+  - ArrowTarget
+  - PartyProp
   - 
   - Cockpit
   - Cockpit_3DSkybox

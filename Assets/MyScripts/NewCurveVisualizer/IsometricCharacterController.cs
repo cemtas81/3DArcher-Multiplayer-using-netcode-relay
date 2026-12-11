@@ -98,7 +98,7 @@ public class IsometricCharacterController : NetworkBehaviour
 
     private void LateUpdate()
     {
-        if (!IsOwner) return;
+        if (!IsOwner || GameShell.InputBlocked) return;
         CameraControlLogic();
         CameraZoomingLogic();
     }
@@ -122,6 +122,7 @@ public class IsometricCharacterController : NetworkBehaviour
 
     private void MoveSpectator()
     {
+        if (GameShell.InputBlocked) return; // a menu is open
         _gamepad = Gamepad.current;
 
         Vector3 forward = mainCamera.transform.forward;
@@ -152,15 +153,18 @@ public class IsometricCharacterController : NetworkBehaviour
     {
         if (arrowLauncher != null && arrowLauncher.isAiming)
             Lock();
-        else
+        else if (!GameShell.InputBlocked)
             RotateTowardsMouse();
 
-        transform.rotation = Quaternion.Slerp(transform.rotation, _targetRotation, Time.deltaTime * rotationSpeed);
+        transform.rotation = Quaternion.Slerp(transform.rotation, _targetRotation, 1f - Mathf.Exp(-rotationSpeed * Time.deltaTime)); // the same turn at any frame rate, no jump after a slow frame
     }
 
     private void RotateTowardsMouse()
     {
-        var ray = mainCamera.ScreenPointToRay(Input.mousePosition);
+        Vector3 mouse = Input.mousePosition;
+        if (float.IsInfinity(mouse.x) || float.IsInfinity(mouse.y) || float.IsNaN(mouse.x) || float.IsNaN(mouse.y))
+            return; // no pointer (the editor reports infinity while the game view lacks it)
+        var ray = mainCamera.ScreenPointToRay(mouse);
         if (Physics.Raycast(ray, out mouseRaycastHit, Mathf.Infinity, ~ignoredLayers))
             _targetRotation = Quaternion.LookRotation(new Vector3(mouseRaycastHit.point.x - transform.position.x, 0, mouseRaycastHit.point.z - transform.position.z));
     }
@@ -168,8 +172,8 @@ public class IsometricCharacterController : NetworkBehaviour
     private void MoveCharacter()
     {
         _gamepad = Gamepad.current;
-        float horizontalInput = Input.GetAxis("Horizontal");
-        float verticalInput = Input.GetAxis("Vertical");
+        float horizontalInput = GameShell.InputBlocked ? 0f : Input.GetAxis("Horizontal");
+        float verticalInput = GameShell.InputBlocked ? 0f : Input.GetAxis("Vertical");
         Animating(horizontalInput, verticalInput);
     }
 
